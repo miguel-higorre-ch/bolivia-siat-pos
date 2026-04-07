@@ -1,0 +1,120 @@
+version: '3.9'
+
+# ═══════════════════════════════════════════════════════════════════
+# Lusan POS — Full Stack Docker Compose
+# ═══════════════════════════════════════════════════════════════════
+#
+# Profiles:
+#   dev  → Backend (dev/H2) + Frontend only
+#   prod → Backend (pro/PostgreSQL) + Frontend + PostgreSQL + Nginx
+#
+# Usage:
+#   Dev:  docker-compose --profile dev  up --build
+#   Prod: docker-compose --profile prod up --build
+# ═══════════════════════════════════════════════════════════════════
+
+services:
+
+  # ── PostgreSQL ────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: lusan-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lusan_pos
+      POSTGRES_USER: ${DB_USER:-lusan}
+      POSTGRES_PASSWORD: ${DB_PASS:-lusan_secret}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-lusan} -d lusan_pos"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    profiles: [prod]
+
+  # ── Backend (dev — H2 in-memory) ─────────────────────────────────
+  backend-dev:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lusan-backend-dev
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      JWT_SECRET: ${JWT_SECRET:-lusan-dev-jwt-secret-key-min-256-bits-long-xyz}
+    ports:
+      - "8080:8080"
+    profiles: [dev]
+
+  # ── Backend (prod — PostgreSQL) ───────────────────────────────────
+  backend-prod:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lusan-backend-prod
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: pro
+      DB_USER: ${DB_USER:-lusan}
+      DB_PASS: ${DB_PASS:-lusan_secret}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in production}
+      SIAT_TOKEN: ${SIAT_TOKEN:-TOKEN_SISTEMA_MOCK_12345}
+      SIAT_CERT_BASE64: ${SIAT_CERT_BASE64:-}
+      SIAT_CERT_PASSWORD: ${SIAT_CERT_PASSWORD:-changeit}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    profiles: [prod]
+
+  # ── Frontend (dev) ────────────────────────────────────────────────
+  frontend-dev:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: lusan-frontend-dev
+    volumes:
+      - ./frontend/src:/app/src  # hot reload
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:8080
+    profiles: [dev]
+
+  # ── Frontend (prod — Nginx static) ───────────────────────────────
+  frontend-prod:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: lusan-frontend-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend-prod
+    profiles: [prod]
+
+  # ── pgAdmin (optional dev tool) ───────────────────────────────────
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: lusan-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@lusan.bo
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    profiles: [prod]
+
+volumes:
+  postgres_data:

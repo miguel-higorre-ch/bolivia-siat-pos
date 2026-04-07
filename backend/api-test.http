@@ -1,0 +1,145 @@
+### Lusan POS — REST Client (IntelliJ IDEA / VSCode REST Client extension)
+### ─────────────────────────────────────────────────────────────────────────
+
+@baseUrl = http://localhost:8080
+
+### ══════════════════════════════════════════════════════════════════
+###  HEALTH
+### ══════════════════════════════════════════════════════════════════
+
+### POS health check
+GET {{baseUrl}}/api/pos/health
+
+###
+
+### Swagger UI
+# http://localhost:8080/swagger-ui.html
+
+### H2 Console (dev only)
+# http://localhost:8080/h2-console
+# JDBC URL: jdbc:h2:mem:lusandb | User: sa | Password: (empty)
+
+### ══════════════════════════════════════════════════════════════════
+###  INVENTORY
+### ══════════════════════════════════════════════════════════════════
+
+### List all stock items
+GET {{baseUrl}}/api/inventory/stock
+
+###
+
+### Check stock for a specific SKU
+GET {{baseUrl}}/api/inventory/stock/SKU-001?locationId=0
+
+### ══════════════════════════════════════════════════════════════════
+###  POS CHECKOUT — success cases
+### ══════════════════════════════════════════════════════════════════
+
+### Checkout — single item (Coca Cola 2L)
+# @name checkout_single
+POST {{baseUrl}}/api/pos/checkout
+Content-Type: application/json
+
+{
+  "nitCliente":         "9876543210",
+  "nombreCliente":      "EMPRESA DEMO S.R.L.",
+  "codigoMetodoPago":   1,
+  "descuentoAdicional": 0,
+  "posTerminalId":      "POS-001",
+  "cashierUserId":      "cajero1",
+  "items": [
+    {
+      "skuId":          "SKU-001",
+      "descripcion":    "Coca Cola 2L",
+      "cantidad":       2,
+      "precioUnitario": 7.50,
+      "descuento":      0
+    }
+  ]
+}
+
+###
+
+### Checkout — multiple items with discount
+POST {{baseUrl}}/api/pos/checkout
+Content-Type: application/json
+
+{
+  "nitCliente":         "1234567890",
+  "nombreCliente":      "JUAN CARLOS PEREZ",
+  "codigoMetodoPago":   2,
+  "descuentoAdicional": 5.00,
+  "posTerminalId":      "POS-002",
+  "cashierUserId":      "cajero2",
+  "items": [
+    {
+      "skuId":          "SKU-002",
+      "descripcion":    "Arroz Boliviano 1kg",
+      "cantidad":       3,
+      "precioUnitario": 12.00,
+      "descuento":      0
+    },
+    {
+      "skuId":          "SKU-005",
+      "descripcion":    "Leche PIL 1L",
+      "cantidad":       2,
+      "precioUnitario": 8.50,
+      "descuento":      1.00
+    }
+  ]
+}
+
+###
+
+### ══════════════════════════════════════════════════════════════════
+###  POS CHECKOUT — error cases
+### ══════════════════════════════════════════════════════════════════
+
+### Error: missing NIT (should return 400 VALIDATION_ERROR)
+POST {{baseUrl}}/api/pos/checkout
+Content-Type: application/json
+
+{
+  "nombreCliente":   "Test",
+  "codigoMetodoPago": 1,
+  "descuentoAdicional": 0,
+  "items": [
+    { "skuId": "SKU-001", "descripcion": "Test", "cantidad": 1, "precioUnitario": 7.50, "descuento": 0 }
+  ]
+}
+
+###
+
+### Error: non-existent SKU (should return 409 INSUFFICIENT_STOCK)
+POST {{baseUrl}}/api/pos/checkout
+Content-Type: application/json
+
+{
+  "nitCliente":      "9876543210",
+  "nombreCliente":   "Test Client",
+  "codigoMetodoPago": 1,
+  "descuentoAdicional": 0,
+  "posTerminalId":   "POS-001",
+  "cashierUserId":   "cajero1",
+  "items": [
+    { "skuId": "SKU-GHOST", "descripcion": "Non-existent", "cantidad": 1, "precioUnitario": 10, "descuento": 0 }
+  ]
+}
+
+###
+
+### Error: over-stock (request more than available)
+POST {{baseUrl}}/api/pos/checkout
+Content-Type: application/json
+
+{
+  "nitCliente":      "9876543210",
+  "nombreCliente":   "Test Client",
+  "codigoMetodoPago": 1,
+  "descuentoAdicional": 0,
+  "posTerminalId":   "POS-001",
+  "cashierUserId":   "cajero1",
+  "items": [
+    { "skuId": "SKU-004", "descripcion": "Aceite Fino 1L", "cantidad": 9999, "precioUnitario": 18.00, "descuento": 0 }
+  ]
+}
